@@ -156,3 +156,38 @@ def test_null_warning():
     )
     with pytest.warns(UserWarning):
         events = ev.list_events(series, '6h', '7D')
+
+
+@pytest.mark.parametrize("points, spans", [
+    ([], []),
+    ([False, False], []),
+    ([True], [(0, 0)]),
+    ([True, True, False], [(0, 1)]),
+    ([False, True, True], [(1, 2)]),
+    ([True, True, True], [(0, 2)]),
+    ([True, False, True], [(0, 0), (2, 2)]),
+    ([True, False, True, True, False, True], [(0, 0), (2, 3), (5, 5)]),
+])
+def test_event_boundaries_include_series_edges(points, spans):
+    times = pd.date_range("2024-01-01", periods=len(points), freq="15min", tz="UTC")
+    flags = pd.Series(points, index=times, dtype=bool)
+    expected = pd.DataFrame({
+        "start": times.take([start for start, _ in spans]),
+        "end": times.take([end for _, end in spans]),
+    })
+    pd.testing.assert_frame_equal(ev.event_boundaries(flags), expected)
+
+
+def test_list_events_with_start_adjusted_to_first_sample():
+    times = pd.date_range("2024-01-01", periods=12, freq="15min", tz="UTC")
+    flow = pd.Series([2, 4, 8, 6, 3, 2, 2, 2, 2, 2, 2, 2], index=times)
+    events = ev.list_events(flow, "15min", "3h", "15min", "30min")
+    expected = pd.DataFrame({"start": times[[0]], "end": times[[5]]})
+    pd.testing.assert_frame_equal(events, expected)
+
+def test_event_boundaries_treat_missing_points_as_outside_events():
+    times = pd.date_range("2024-01-01", periods=3, freq="15min", tz="UTC")
+    points = pd.Series([True, pd.NA, True], index=times, dtype="boolean")
+    bounds = times[[0, 2]]
+    expected = pd.DataFrame({"start": bounds, "end": bounds})
+    pd.testing.assert_frame_equal(ev.event_boundaries(points), expected)

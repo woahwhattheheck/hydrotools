@@ -152,21 +152,15 @@ def event_boundaries(event_points: pd.Series):
             `end` columns indicate the boundaries of each event.
         
         """
-    # Identify event starts
-    forward_shift = event_points.shift(1).astype(bool).fillna(False)
-    starts = (event_points & ~forward_shift)
-    starts = starts[starts]
-
-    # Identify event ends
-    backward_shift = event_points.shift(-1).astype(bool).fillna(False)
-    ends = (event_points & ~backward_shift)
-    ends = ends[ends]
-
-    # Extract times
+    # Each transition bounds a run of event points. The false values outside
+    # the series include events already in progress at either end.
+    points = event_points.to_numpy(dtype=bool, na_value=False)
+    bounds = np.flatnonzero(np.diff(points, prepend=False, append=False))
     return pd.DataFrame({
-        'start': starts.index,
-        'end': ends.index
+        'start': event_points.index.take(bounds[::2]),
+        'end': event_points.index.take(bounds[1::2] - 1),
     })
+
 
 def find_local_minimum(
     origin: pd.Timestamp,
